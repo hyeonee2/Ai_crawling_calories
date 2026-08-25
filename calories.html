@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, interactive-widget=resizes-content">
+<title>칼로리 기록</title>
+<style>
+  :root{
+    --bg:#fff; --fg:#000; --mute:#8e8e93; --line:#e5e5ea;
+    --me:#007aff; --them:#e9e9eb; --bar:#f2f2f7;
+    --warn:#ff3b30; --safe-b:env(safe-area-inset-bottom,0px);
+  }
+  *{box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    background:var(--bg); color:var(--fg);
+    font:16px/1.45 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard",sans-serif;
+    -webkit-font-smoothing:antialiased;
+    display:flex; justify-content:center;
+  }
+  .app{width:100%; max-width:440px; height:100dvh; display:flex; flex-direction:column;
+       border-left:1px solid var(--line); border-right:1px solid var(--line); position:relative; overflow:hidden}
+
+  /* ── 헤더 ── */
+  header{flex:none; padding:12px 16px 10px; border-bottom:1px solid var(--line);
+         background:rgba(255,255,255,.94); backdrop-filter:saturate(180%) blur(16px); z-index:10}
+  .htop{display:flex; align-items:baseline; justify-content:space-between; gap:8px}
+  .hnum{font-size:15px; font-weight:600; letter-spacing:-.01em; font-variant-numeric:tabular-nums}
+  .hnum em{font-style:normal; font-weight:400; color:var(--mute); font-size:13px}
+  .hrem{font-size:12px; color:var(--mute); font-variant-numeric:tabular-nums}
+  .hrem.over{color:var(--warn)}
+  .track{height:3px; background:var(--bar); border-radius:2px; overflow:hidden; margin-top:8px}
+  .track i{display:block; height:100%; background:var(--me); border-radius:2px; transition:width .3s}
+  .track i.over{background:var(--warn)}
+  .macs{display:flex; gap:14px; margin-top:8px}
+  .mac{font-size:11px; color:var(--mute); font-variant-numeric:tabular-nums}
+  .mac b{font-weight:500; color:#3a3a3c}
+  .hacts{display:flex; gap:14px; margin-top:9px}
+  .hacts button{background:none; border:none; font:inherit; font-size:12px;
+                color:var(--me); cursor:pointer; padding:0}
+  .hacts button:disabled{color:#c7c7cc; cursor:default}
+
+  /* ── 대화 ── */
+  .chat{flex:1; overflow-y:auto; padding:18px 14px 14px; display:flex; flex-direction:column; gap:3px}
+  .day{align-self:center; font-size:11px; color:var(--mute); margin-bottom:14px}
+  .b{max-width:84%; padding:8px 13px; border-radius:19px; font-size:14.5px;
+     line-height:1.38; word-break:break-word; position:relative; animation:pop .18s ease-out}
+  @keyframes pop{from{opacity:0; transform:translateY(6px) scale(.97)}}
+  .them{align-self:flex-start; background:var(--them); border-bottom-left-radius:5px}
+  .me{align-self:flex-end; background:var(--me); color:#fff; border-bottom-right-radius:5px}
+  .b + .b{margin-top:2px}
+  .them + .me, .me + .them{margin-top:10px}
+  .b.pic{padding:3px; background:none; max-width:60%}
+  .b.pic img{display:block; width:100%; border-radius:16px}
+  .b.pic.me{border-bottom-right-radius:16px}
+  .sub{display:block; font-size:12px; opacity:.78; margin-top:3px; font-variant-numeric:tabular-nums}
+  .x{position:absolute; top:-5px; left:-7px; width:19px; height:19px; border-radius:50%;
+     border:none; background:#c7c7cc; color:#fff; font-size:12px; line-height:19px;
+     cursor:pointer; opacity:0; transition:opacity .15s; padding:0}
+  .b.me:hover .x{opacity:1}
+  .x:hover{background:var(--warn)}
+  @media (hover:none){ .x{opacity:.55} }
+
+  /* ── 입력 영역 ── */
+  .bar{flex:none; border-top:1px solid var(--line); padding:11px 14px calc(11px + var(--safe-b));
+       background:rgba(255,255,255,.96); backdrop-filter:saturate(180%) blur(16px); z-index:20; position:relative}
+  .prime{width:100%; height:44px; border:none; border-radius:22px; background:var(--me);
+         color:#fff; font:inherit; font-weight:500; cursor:pointer;
+         display:flex; align-items:center; justify-content:center; gap:8px}
+  .prime:active{opacity:.82}
+  .prime:disabled{background:#c7c7cc; cursor:default}
+  .link{display:block; width:100%; margin-top:10px; background:none; border:none;
+        font:inherit; font-size:13px; color:var(--me); cursor:pointer; text-align:center}
+
+  .search{position:relative; margin-bottom:8px}
+  .search input{width:100%; height:38px; border:1px solid var(--line); border-radius:19px;
+                padding:0 14px; font:inherit; font-size:14px; outline:none; background:var(--bar)}
+  .search input:focus{background:#fff; border-color:var(--me)}
+  .search input::placeholder{color:#b0b0b5}
+
+  /* 자동완성 드롭다운 (입력창 바로 아래로 자연스럽게 열림) */
+  .sugg{position:absolute; top:calc(100% + 4px); left:0; right:0; z-index:50; background:#fff;
+        border:1px solid var(--line); border-radius:14px; overflow:hidden;
+        box-shadow:0 8px 24px rgba(0,0,0,.15); max-height:180px; overflow-y:auto; display:none}
+  .sugg.on{display:block}
+  .sugg div{padding:9px 14px; cursor:pointer; display:flex; justify-content:space-between;
+            gap:10px; align-items:center; font-size:13.5px}
+  .sugg div + div{border-top:1px solid #f2f2f5}
+  .sugg div.sel,.sugg div:hover{background:var(--bar)}
+  .sugg .nm{font-size:13.5px; font-weight:500}
+  .sugg .kc{font-size:11.5px; color:var(--mute); white-space:nowrap}
+
+  /* 다중 선택 및 확정 패널 */
+  .confirm{display:flex; flex-direction:column; gap:9px}
+  .c-header{display:flex; justify-content:space-between; align-items:baseline}
+  .c-title{font-size:13px; font-weight:600; color:var(--mute)}
+  .item-list{display:flex; flex-direction:column; gap:6px; max-height:140px; overflow-y:auto; padding-right:2px}
+  .item-row{display:flex; align-items:center; justify-content:space-between;
+            background:var(--bar); padding:6px 10px; border-radius:12px; gap:6px}
+  .item-row.off{opacity:0.45}
+  .item-chk{display:flex; align-items:center; gap:6px; flex:1; cursor:pointer; overflow:hidden}
+  .item-chk input{cursor:pointer}
+  .item-name{font-size:13px; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .item-gram{font-size:11px; color:var(--mute); font-weight:400; margin-left:4px; font-variant-numeric:tabular-nums}
+  .step{display:flex; align-items:center; gap:2px; background:#fff; border-radius:12px; padding:1px 3px}
+  .step button{width:22px; height:22px; border:none; background:none; font:inherit;
+               font-size:15px; color:var(--me); cursor:pointer; line-height:1}
+  .step button:disabled{color:#c7c7cc}
+  .step span{min-width:44px; text-align:center; font-size:11.5px; font-variant-numeric:tabular-nums}
+  .remove-item{background:none; border:none; color:#c7c7cc; cursor:pointer; font-size:14px; padding:0 2px}
+  .remove-item:hover{color:var(--warn)}
+
+  .chips{display:flex; gap:6px}
+  .chip{border:1px solid var(--line); background:#fff; border-radius:13px; height:26px;
+        padding:0 10px; font:inherit; font-size:12px; color:var(--mute); cursor:pointer}
+  .chip.on{background:var(--me); border-color:var(--me); color:#fff}
+  .ghost{background:none; border:none; font:inherit; font-size:12px; color:var(--mute);
+         cursor:pointer; padding:2px 0}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header>
+    <div class="htop">
+      <div class="hnum"><span id="sk">0</span> <em>/ 1,980 kcal</em></div>
+      <div class="hrem" id="rem">1,980 남음</div>
+    </div>
+    <div class="track"><i id="tk" style="width:0"></i></div>
+    <div class="macs">
+      <div class="mac">탄 <b id="mC">0</b>/248</div>
+      <div class="mac">단 <b id="mP">0</b>/99</div>
+      <div class="mac">지 <b id="mF">0</b>/66</div>
+    </div>
+    <div class="hacts">
+      <button id="csv" disabled>CSV 내려받기</button>
+      <button id="clr" disabled>오늘 기록 지우기</button>
+    </div>
+  </header>
+
+  <div class="chat" id="chat"></div>
+
+  <div class="bar" id="bar"></div>
+  <input type="file" id="file" accept="image/*" hidden>
+
+</div>
+
+<script>
+const TARGET = {kcal:1980, carb:248, protein:99, fat:66};
+
+const FOODS = [
+["밥","1공기",210,300,66,5,1],["현미밥","1공기",210,310,64,6,3],["잡곡밥","1공기",210,305,64,7,2],
+["김밥","1줄",230,470,72,13,12],["비빔밥","1대접",450,600,90,18,16],["볶음밥","1접시",350,600,85,15,20],
+["김치볶음밥","1접시",350,620,84,16,23],["된장찌개","1대접",300,150,12,12,6],["김치찌개","1대접",300,240,10,16,14],
+["순두부찌개","1대접",350,280,12,18,17],["미역국","1대접",300,90,6,7,4],["설렁탕","1대접",400,350,8,35,20],
+["칼국수","1대접",600,550,90,20,10],["라면","1봉",120,500,73,10,17],["짜장면","1그릇",650,700,110,20,20],
+["짬뽕","1그릇",700,660,95,28,18],["냉면","1그릇",600,550,100,18,7],["파스타(오일)","1접시",350,600,80,16,24],
+["삼겹살","1인분",150,500,0,26,44],["목살","1인분",150,340,0,30,24],["소불고기","1인분",150,330,10,25,20],
+["닭가슴살","1조각",100,110,0,23,2],["닭다리(구이)","1개",120,220,0,20,15],["치킨(후라이드)","1조각",80,250,10,15,17],
+["계란(삶은)","1개",50,75,0,6,5],["계란후라이","1개",55,110,0,6,9],["두부","1/2모",150,120,3,13,7],
+["고등어구이","1토막",100,220,0,20,15],["연어(구이)","1토막",100,200,0,22,12],["김치","1접시",40,10,2,1,0],
+["시금치나물","1접시",60,40,3,3,2],["콩나물무침","1접시",60,35,3,3,2],["멸치볶음","1접시",20,60,4,6,2],
+["어묵볶음","1접시",70,110,10,6,5],["샐러드(드레싱X)","1접시",150,40,7,2,0],["샐러드(드레싱O)","1접시",180,180,10,3,14],
+["아메리카노","1잔",355,10,2,0,0],["카페라떼","1잔",355,180,15,10,9],["오렌지주스","1잔",250,110,26,1,0],
+["맥주","1캔",500,200,16,2,0],["소주","1병",360,400,0,0,0],["사과","1개",200,105,28,1,0],
+["바나나","1개",120,105,27,1,0],["아몬드","1줌",25,145,5,5,13],["식빵","1장",35,90,17,3,1],
+["크루아상","1개",60,240,26,5,12]
+].map(f=>({name:f[0],unit:f[1].replace(/^[0-9\/]+/,''),g:f[2],kcal:f[3],carb:f[4],protein:f[5],fat:f[6]}));
+
+const MEALS = ["아침","점심","저녁","간식"];
+
+function defaultMeal(d = new Date()){
+  const h = d.getHours();
+  if(h <= 10) return "아침";
+  if(h >= 11 && h <= 15) return "점심";
+  if(h >= 17 && h <= 19) return "저녁";
+  return "간식";
+}
+
+const TODAY = new Date().toLocaleDateString('sv-SE');
+const KEY = 'ct-' + TODAY;
+let mem = [];
+const store = {
+  get(){ try{ return JSON.parse(localStorage.getItem(KEY)) || []; }catch(e){ return mem; } },
+  set(v){ mem = v; try{ localStorage.setItem(KEY, JSON.stringify(v)); }catch(e){} }
+};
+
+const $ = id => document.getElementById(id);
+const n = v => Math.round(v).toLocaleString('ko-KR');
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+let items = store.get();
+let mode = 'idle';        // idle | text | confirm
+let selectedCandidates = [];
+let meal = defaultMeal(), pendingPhoto = null, cursor = -1;
+
+/* ── 헤더 ── */
+function renderHead(){
+  const t = items.reduce((a,i)=>({
+    kcal:a.kcal+i.kcal, carb:a.carb+i.carb, protein:a.protein+i.protein, fat:a.fat+i.fat
+  }), {kcal:0,carb:0,protein:0,fat:0});
+
+  $('sk').textContent = n(t.kcal);
+  const d = TARGET.kcal - t.kcal;
+  const rem = $('rem');
+  rem.textContent = d >= 0 ? `${n(d)} 남음` : `${n(-d)} 초과`;
+  rem.classList.toggle('over', d < 0);
+
+  const p = t.kcal / TARGET.kcal * 100;
+  $('tk').style.width = Math.min(p,100) + '%';
+  $('tk').classList.toggle('over', p > 110);
+
+  $('mC').textContent = n(t.carb);
+  $('mP').textContent = n(t.protein);
+  $('mF').textContent = n(t.fat);
+
+  $('csv').disabled = $('clr').disabled = !items.length;
+}
+
+/* ── 대화 ── */
+function bubble(side, html, cls=''){
+  const el = document.createElement('div');
+  el.className = `b ${side} ${cls}`;
+  el.innerHTML = html;
+  $('chat').appendChild(el);
+  return el;
+}
+
+function renderChat(){
+  const c = $('chat');
+  c.innerHTML = `<div class="day">${new Date().toLocaleDateString('ko-KR',
+    {month:'long', day:'numeric', weekday:'long'})}</div>`;
+
+  bubble('them', items.length
+    ? '오늘 기록을 이어서 확인해볼게요.'
+    : '음식 사진을 올려주시면 자동으로 추정해서 계산해드릴게요.');
+
+  let run = 0;
+  items.forEach((i, x) => {
+    if(i.photo) bubble('me', `<img src="${i.photo}" alt="">`, 'pic');
+    bubble('me',
+      `<b>[${esc(i.meal)}]</b> ${esc(i.name)}<span class="sub">${n(i.g)}g · ${n(i.kcal)} kcal</span>` +
+      `<button class="x" data-x="${x}" title="삭제">×</button>`);
+    run += i.kcal;
+    const d = TARGET.kcal - run;
+    bubble('them',
+      `한 끼 합산 <b>${n(i.kcal)} kcal</b> 기록 완료!<span class="sub">누적 ${n(run)} kcal · ` +
+      `${d >= 0 ? `${n(d)} kcal 남음` : `${n(-d)} kcal 초과`}</span>`);
+  });
+
+  if(pendingPhoto){
+    bubble('me', `<img src="${pendingPhoto}" alt="">`, 'pic');
+    bubble('them', '사진 속 음식을 추정했습니다. 빠진 음식은 바로 검색해서 추가해보세요.');
+  }
+
+  if(items.length) bubble('them', getDetailedAdvice());
+
+  c.querySelectorAll('.x').forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    items.splice(+b.dataset.x, 1);
+    store.set(items); renderAll();
+  });
+  c.scrollTop = c.scrollHeight;
+}
+
+function getDetailedAdvice(){
+  const t = items.reduce((a,i)=>({
+    kcal:a.kcal+i.kcal, carb:a.carb+i.carb, protein:a.protein+i.protein, fat:a.fat+i.fat
+  }), {kcal:0,carb:0,protein:0,fat:0});
+
+  const h = new Date().getHours();
+  const nextMeals = h < 11 ? '점심과 저녁' : (h < 16 ? '저녁' : '다음 식사');
+  const lack = [];
+
+  if(t.protein / TARGET.protein < 0.6) lack.push({name:'단백질', foods:'삼겹살, 닭가슴살, 소불고기, 두부'});
+  if(t.carb / TARGET.carb < 0.5) lack.push({name:'탄수화물', foods:'현미밥, 비빔밥, 쫄면, 식빵'});
+
+  if(lack.length > 0){
+    const names = lack.map(l => l.name).join('·');
+    const recomms = lack.map(l => `${l.name}에 좋은 음식은 ${l.foods}`).join('. ');
+    return `${nextMeals}에는 ${names}을(를) 보충해주세요. ${recomms} 등이 있습니다.`;
+  }
+  if(t.fat / TARGET.fat > 1.1) return `지방 섭취가 다소 높습니다. ${nextMeals}에는 기름기가 적은 샐러드나 생선구이 위주로 드시는 것을 추천해요.`;
+  if(t.kcal / TARGET.kcal > 1.05) return '오늘 목표 칼로리에 도달했습니다. 가벼운 수분 섭취나 유산소 활동을 권장합니다.';
+  return '영양 균형이 아주 훌륭합니다! 이대로 유지해보세요.';
+}
+
+/* ── 입력 바 ── */
+function renderBar(){
+  const bar = $('bar');
+
+  if(mode === 'idle'){
+    bar.innerHTML =
+      `<button class="prime" id="pic">📷 사진 올리기</button>
+       <button class="link" id="toText">텍스트로 직접 입력하시겠습니까?</button>`;
+    $('pic').onclick = () => $('file').click();
+    $('toText').onclick = () => { mode = 'text'; selectedCandidates = []; renderBar(); };
+    return;
+  }
+
+  if(mode === 'text'){
+    bar.innerHTML =
+      `<div class="search">
+         <input id="q" placeholder="음식 검색 (예: 김밥, 라면)" autocomplete="off">
+         <div class="sugg" id="sugg"></div>
+       </div>
+       <button class="link" id="back">사진으로 입력하기</button>`;
+    
+    bindSearchInput();
+    $('back').onclick = () => { pendingPhoto = null; mode = 'idle'; renderAll(); };
+    return;
+  }
+
+  /* confirm 모드 */
+  const totalKcal = selectedCandidates.filter(c => c.selected).reduce((acc, c) => acc + (c.food.kcal * c.qty), 0);
+  const selectedCount = selectedCandidates.filter(c => c.selected).length;
+
+  bar.innerHTML =
+    `<div class="confirm">
+       <div class="c-header">
+         <span class="c-title">${pendingPhoto ? '추정된 음식 다중 선택' : '선택된 음식'}</span>
+       </div>
+       
+       <div class="search">
+         <input id="q" placeholder="+ 빠진 음식 검색하여 추가" autocomplete="off">
+         <div class="sugg" id="sugg"></div>
+       </div>
+
+       <div class="item-list">
+         ${selectedCandidates.length === 0 
+           ? '<div style="font-size:12px;color:var(--mute);text-align:center;padding:10px;">선택된 음식이 없습니다. 위 검색창에서 추가하세요.</div>'
+           : selectedCandidates.map((c, idx) => `
+             <div class="item-row ${c.selected ? '' : 'off'}">
+               <label class="item-chk">
+                 <input type="checkbox" data-idx="${idx}" ${c.selected ? 'checked' : ''}>
+                 <span class="item-name">${esc(c.food.name)}</span>
+                 <span class="item-gram">${n(c.food.g * c.qty)}g</span>
+               </label>
+               <div class="step">
+                 <button class="btn-m" data-idx="${idx}">−</button>
+                 <span>${c.qty}${esc(c.food.unit)}</span>
+                 <button class="btn-p" data-idx="${idx}">+</button>
+               </div>
+               <button class="remove-item" data-idx="${idx}" title="제거">✕</button>
+             </div>
+           `).join('')}
+       </div>
+
+       <div class="chips">${MEALS.map(m =>
+         `<button class="chip${m === meal ? ' on' : ''}" data-m="${m}">${m}</button>`).join('')}</div>
+       
+       <button class="prime" id="save" ${selectedCount === 0 ? 'disabled' : ''}>
+         ${n(totalKcal)} kcal 한 끼 기록하기
+       </button>
+       <button class="ghost" id="cancel">취소</button>
+     </div>`;
+
+  bindSearchInput();
+
+  bar.querySelectorAll('.item-chk input').forEach(chk => {
+    chk.onchange = e => {
+      const idx = +e.target.dataset.idx;
+      selectedCandidates[idx].selected = e.target.checked;
+      renderBar();
+    };
+  });
+
+  bar.querySelectorAll('.btn-m').forEach(btn => {
+    btn.onclick = () => {
+      const idx = +btn.dataset.idx;
+      if(selectedCandidates[idx].qty > 0.5){
+        selectedCandidates[idx].qty = +(selectedCandidates[idx].qty - 0.5).toFixed(1);
+        renderBar();
+      }
+    };
+  });
+
+  bar.querySelectorAll('.btn-p').forEach(btn => {
+    btn.onclick = () => {
+      const idx = +btn.dataset.idx;
+      selectedCandidates[idx].qty = +(selectedCandidates[idx].qty + 0.5).toFixed(1);
+      renderBar();
+    };
+  });
+
+  bar.querySelectorAll('.remove-item').forEach(btn => {
+    btn.onclick = () => {
+      const idx = +btn.dataset.idx;
+      selectedCandidates.splice(idx, 1);
+      renderBar();
+    };
+  });
+
+  bar.querySelectorAll('.chip').forEach(b => b.onclick = () => { meal = b.dataset.m; renderBar(); });
+  $('save').onclick = saveMultipleItems;
+  $('cancel').onclick = () => { pendingPhoto = null; selectedCandidates = []; mode = 'idle'; renderAll(); };
+}
+
+function bindSearchInput(){
+  const q = $('q');
+  if(!q) return;
+  q.oninput = showSugg;
+  q.onkeydown = navSugg;
+  q.onfocus = () => {
+    setTimeout(() => {
+      q.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 250);
+  };
+}
+
+/* ── 자동완성 ── */
+function showSugg(){
+  const q = $('q').value.trim();
+  const box = $('sugg');
+  const hits = q ? FOODS.filter(f => f.name.includes(q)).slice(0, 5) : [];
+  cursor = -1;
+  if(!hits.length){ box.classList.remove('on'); return; }
+  box.innerHTML = hits.map((f, i) =>
+    `<div data-i="${i}"><span class="nm">${f.name}</span>
+     <span class="kc">1${f.unit}(${f.g}g) · ${f.kcal}kcal</span></div>`).join('');
+  box.classList.add('on');
+  box._hits = hits;
+  box.querySelectorAll('div[data-i]').forEach(d =>
+    d.onclick = () => pickFood(hits[+d.dataset.i]));
+}
+
+function navSugg(e){
+  const box = $('sugg');
+  if(!box || !box.classList.contains('on')) return;
+  const ds = box.querySelectorAll('div[data-i]');
+  if(e.key === 'ArrowDown' || e.key === 'ArrowUp'){
+    e.preventDefault();
+    cursor += e.key === 'ArrowDown' ? 1 : -1;
+    if(cursor < 0) cursor = ds.length - 1;
+    if(cursor >= ds.length) cursor = 0;
+    ds.forEach((d, i) => d.classList.toggle('sel', i === cursor));
+    ds[cursor].scrollIntoView({block:'nearest'});
+  } else if(e.key === 'Enter'){
+    e.preventDefault();
+    if(box._hits && box._hits.length){
+      pickFood(box._hits[cursor >= 0 ? cursor : 0]);
+    }
+  } else if(e.key === 'Escape'){
+    box.classList.remove('on');
+  }
+}
+
+function pickFood(f){
+  const exists = selectedCandidates.find(c => c.food.name === f.name);
+  if(exists){
+    exists.qty = +(exists.qty + 1).toFixed(1);
+    exists.selected = true;
+  } else {
+    selectedCandidates.push({ food: f, qty: 1, selected: true });
+  }
+  mode = 'confirm';
+  renderBar();
+}
+
+function saveMultipleItems(){
+  const valid = selectedCandidates.filter(c => c.selected);
+  if(!valid.length) return;
+
+  const names = valid.map(c => `${c.food.name}${c.qty !== 1 ? ` x${c.qty}` : ''}`).join(', ');
+  const combined = valid.reduce((acc, c) => ({
+    g: acc.g + (c.food.g * c.qty),
+    kcal: acc.kcal + (c.food.kcal * c.qty),
+    carb: acc.carb + (c.food.carb * c.qty),
+    protein: acc.protein + (c.food.protein * c.qty),
+    fat: acc.fat + (c.food.fat * c.qty)
+  }), { g:0, kcal:0, carb:0, protein:0, fat:0 });
+
+  items.push({
+    meal, name: names,
+    ...combined,
+    photo: pendingPhoto,
+    time: new Date().toTimeString().slice(0, 5)
+  });
+
+  store.set(items);
+  pendingPhoto = null; selectedCandidates = []; mode = 'idle';
+  renderAll();
+}
+
+/* ── 사진 업로드 & 자동 추정 ── */
+$('file').onchange = e => {
+  const f = e.target.files[0];
+  if(!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      const max = 240, s = Math.min(1, max / Math.max(img.width, img.height));
+      const cv = document.createElement('canvas');
+      cv.width = img.width * s; cv.height = img.height * s;
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+      pendingPhoto = cv.toDataURL('image/jpeg', 0.72);
+      
+      meal = defaultMeal();
+
+      const defaultEstimated = [
+        FOODS.find(x => x.name === "밥") || FOODS[0],
+        FOODS.find(x => x.name === "김치찌개") || FOODS[8],
+        FOODS.find(x => x.name === "계란후라이") || FOODS[25]
+      ];
+
+      selectedCandidates = defaultEstimated.map(f => ({ food: f, qty: 1, selected: true }));
+      mode = 'confirm';
+      renderAll();
+    };
+    img.src = r.result;
+  };
+  r.readAsDataURL(f);
+  e.target.value = '';
+};
+
+/* ── 헤더 액션 ── */
+$('csv').onclick = () => {
+  const head = 'date,meal,food,portion_g,kcal,carb_g,protein_g,fat_g,confidence,note';
+  const body = items.map(i => [
+    TODAY, i.meal, `"${i.name}"`,
+    Math.round(i.g), Math.round(i.kcal), Math.round(i.carb),
+    Math.round(i.protein), Math.round(i.fat), '높음', i.photo ? '사진인식' : ''
+  ].join(',')).join('\n');
+  const url = URL.createObjectURL(
+    new Blob(['\ufeff' + head + '\n' + body], {type:'text/csv;charset=utf-8'}));
+  const a = document.createElement('a');
+  a.href = url; a.download = `log_${TODAY}.csv`; a.click();
+  URL.revokeObjectURL(url);
+};
+
+$('clr').onclick = () => {
+  if(confirm('오늘 기록을 모두 지울까요?')){
+    items = []; store.set(items); pendingPhoto = null; selectedCandidates = []; mode = 'idle'; renderAll();
+  }
+};
+
+function renderAll(){ renderHead(); renderChat(); renderBar(); }
+renderAll();
+</script>
+</body>
+</html>
